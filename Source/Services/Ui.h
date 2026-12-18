@@ -23,6 +23,7 @@
 
 #include "Http.h"
 #include "MapTiles.h"
+#include <map>
 #include "PluginStore.h"
 #include "SiteConfig.h"
 #include "StationRegistry.h"
@@ -49,6 +50,8 @@ namespace Services
 		const ViewFilter &view;
 		// what the station owner adds to the page, and the map tiles it serves
 		PluginStore plugins;
+		struct Archive;
+		std::map<std::string, std::shared_ptr<Archive>> archives;
 		struct Tiles
 		{
 			std::shared_ptr<MapTiles> source;

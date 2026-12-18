@@ -16,6 +16,7 @@
 */
 
 #include <algorithm>
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -281,6 +282,19 @@ namespace IO
 	{
 		if (isConnected() && hasSendBuffer())
 		{
+			if (!pending() && remaining)
+			{
+				int n = (int)std::min<uint64_t>(remaining, std::min(send_limit, 65536));
+				out.resize(n);
+				if (!n || !read_chunk(out.data(), n))
+				{
+					Close();
+					return;
+				}
+				remaining -= n;
+				if (!remaining)
+					read_chunk = nullptr;
+			}
 			int bytes = write(out.data() + out_pos, (int)pending());
 
 			if (bytes < 0)

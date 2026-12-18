@@ -170,7 +170,10 @@ namespace IO
 		// HEAD is GET without the body; ResponseRaw suppresses it
 		c.head_request = request.method == "HEAD";
 		if (c.head_request)
+		{
+			request.range.clear();
 			request.method = "GET";
+		}
 
 		if (request.method == "OPTIONS")
 			Options(c, request);
@@ -380,7 +383,11 @@ namespace IO
 			std::size_t value_end = value.find_last_not_of(" \t");
 			value.erase(value_end == std::string::npos ? 0 : value_end + 1);
 
-			if (key == "ACCEPT-ENCODING")
+			if (key == "RANGE")
+				r.range = r.range.empty() && !value.empty() ? value : "invalid";
+			else if (key == "IF-RANGE")
+				r.if_range = value;
+			else if (key == "ACCEPT-ENCODING")
 			{
 				r.accept_gzip = value.find("gzip") != std::string::npos;
 			}
@@ -503,6 +510,8 @@ namespace IO
 		{
 		case 204:
 			return "No Content";
+		case 206:
+			return "Partial Content";
 		case 400:
 			return "Bad Request";
 		case 401:
@@ -517,6 +526,8 @@ namespace IO
 			return "Request Timeout";
 		case 413:
 			return "Content Too Large";
+		case 416:
+			return "Range Not Satisfiable";
 		case 429:
 			return "Too Many Requests";
 		case 431:
@@ -577,7 +588,7 @@ namespace IO
 		return common_headers;
 	}
 
-	void HTTPServer::ResponseRaw(IO::TCPServerConnection &c, const std::string &type, const char *data, int len, const Reply &reply)
+	bool HTTPServer::ResponseHeader(IO::TCPServerConnection &c, const std::string &type, uint64_t len, const Reply &reply)
 	{
 		std::string header = "HTTP/1.1 " + std::to_string(reply.status) + " " + statusText(reply.status) +
 							 "\r\nContent-Type: " + type + commonHeaders();
@@ -613,14 +624,18 @@ namespace IO
 		{
 			Error() << "Server: closing client socket.";
 			c.Close();
-			return;
+			return false;
 		}
 		bytes_out += header.length();
+		if (!c.head_request)
+			bytes_out += len;
+		return !c.head_request;
+	}
 
-		if (c.head_request)
+	void HTTPServer::ResponseRaw(IO::TCPServerConnection &c, const std::string &type, const char *data, int len, const Reply &reply)
+	{
+		if (!ResponseHeader(c, type, len, reply))
 			return;
-
-		bytes_out += len;
 		if (!Send(c, data, len))
 		{
 			Error() << "Server: closing client socket.";

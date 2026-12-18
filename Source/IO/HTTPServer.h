@@ -145,6 +145,7 @@ namespace IO
 		bool owner = false;
 		bool mounted = false;
 		bool keep_alive = true;
+		std::string range, if_range;
 		bool accept_gzip = false;
 		bool expect_continue = false;
 		std::size_t content_length = 0;
@@ -207,6 +208,7 @@ namespace IO
 
 		void Response(IO::TCPServerConnection &c, const std::string &type, const std::string &content, const Reply &reply = Reply());
 		void Response(IO::TCPServerConnection &c, const std::string &type, const char *data, int len, const Reply &reply = Reply());
+		bool ResponseHeader(IO::TCPServerConnection &c, const std::string &type, uint64_t len, const Reply &reply);
 		void ResponseRaw(IO::TCPServerConnection &c, const std::string &type, const char *data, int len, const Reply &reply = Reply());
 
 		// Serves another server's routes under a path prefix, safe while this server answers. A server can be mounted

@@ -33,6 +33,8 @@ Prefer a traditional AIS receiver over an SDR but want the same advantages? We r
 
 ![image](https://github.com/user-attachments/assets/6677b833-bd2c-4338-babe-3817d6a7c3ea)
 
+Viewer plugins can read [local PMTiles archives](plugins/pmtiles.md) over HTTP byte ranges.
+
 ## The aiscatcher.org community
 
 To join, ensure you're on the latest version, visit [www.aiscatcher.org](https://www.aiscatcher.org), and [add](https://www.aiscatcher.org/addstation) your station. Upon registration, you'll receive a personal sharing key. Simply run AIS-catcher on the command line with "-X" followed by your sharing key to share your station's raw AIS data with the community hub. This activates a "Community Feed" in your station's web viewer, accessible under map layers and some other features.

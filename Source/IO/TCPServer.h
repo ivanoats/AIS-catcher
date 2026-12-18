@@ -100,6 +100,8 @@ namespace IO
 		}
 		void releaseBuffers()
 		{
+			read_chunk = nullptr;
+			remaining = 0;
 			shrink(out);
 			shrink(msg);
 			out_pos = 0;
@@ -157,7 +159,10 @@ namespace IO
 		uint32_t getGeneration() const { return generation; }
 		void setNoTimeout() { no_timeout = true; }
 		void setSendLimit(int n) { send_limit = n; }
-		bool hasSendBuffer() const { return out_pos < out.size(); }
+		// Refill only after the previous chunk drains, including over TLS.
+		std::function<bool(char *, int)> read_chunk;
+		uint64_t remaining = 0;
+		bool hasSendBuffer() const { return remaining || out_pos < out.size(); }
 		void SendBuffer();
 		bool Send(const char *buffer, int length);
 		void Read();

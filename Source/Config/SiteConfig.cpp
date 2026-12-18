@@ -170,6 +170,7 @@ namespace
 		case AIS::KEY_SETTING_MESSAGE:
 			o.msg = Util::Parse::Switch(arg);
 			break;
+		case AIS::KEY_SETTING_PMTILES: addEach(arg, o.pmtiles); break;
 		case AIS::KEY_SETTING_MBTILES: addEach(arg, o.mbtiles); break;
 		case AIS::KEY_SETTING_MBOVERLAY: addEach(arg, o.mboverlay); break;
 		case AIS::KEY_SETTING_FSTILES: addEach(arg, o.fstiles); break;

@@ -285,6 +285,8 @@ namespace Services
 		request.authorization = r.authorization;
 		request.origin = r.origin;
 		request.host = r.host;
+		request.range = r.range;
+		request.if_range = r.if_range;
 		request.peer = r.peer;
 		request.local = r.local;
 		request.owner = r.owner;
@@ -367,6 +369,14 @@ namespace Services
 		reply.cors = response.cors && !spec_.local();
 		if (response.stream)
 			upgradeSSE(c, response.stream, response.stream_topic, response.stream_backlog);
+		else if (response.read_chunk)
+		{
+			if (ResponseHeader(c, response.type, response.content_length, reply))
+			{
+				c.read_chunk = std::move(response.read_chunk);
+				c.remaining = response.content_length;
+			}
+		}
 		else if (response.raw)
 		{
 			reply.gzip = response.gzipped;

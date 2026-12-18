@@ -40,6 +40,7 @@ namespace Services
 	{
 		std::string method, path, query, body;
 		// the Authorization, Origin and Host headers, and the client's numeric address
+		std::string range, if_range;
 		std::string authorization, origin, host, peer;
 		// what it may read, as the server admitted it: ApiKey's DATA and SYSTEM
 		int scopes = 0;
@@ -80,6 +81,8 @@ namespace Services
 			DROP
 		} after = KEEP;
 		// a body that lives elsewhere, as stored: compressed or not, and whether it may be cached
+		std::function<bool(char *, int)> read_chunk;
+		uint64_t content_length = 0;
 		const char *raw = nullptr;
 		std::size_t raw_size = 0;
 		bool gzipped = false, cache = false;

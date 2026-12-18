@@ -27,6 +27,10 @@
 #include "System.h"
 #include "WebDB.h"
 
+#include <fstream>
+#include <mutex>
+#include <random>
+#include <sys/stat.h>
 #include <climits>
 #include <cmath>
 
@@ -36,6 +40,109 @@
 
 namespace Services
 {
+	// Pin one file per configured archive. A pending response keeps its handle
+	// across a viewer reload. Never use a request path as a filesystem path.
+	struct Ui::Archive : std::enable_shared_from_this<Archive>
+	{
+		std::ifstream file;
+		std::mutex mutex;
+		uint64_t size = 0;
+		std::string etag;
+
+		bool open(const std::string &path)
+		{
+#ifdef _WIN32
+			struct _stat64 info;
+			if (_stat64(path.c_str(), &info) || (info.st_mode & _S_IFMT) != _S_IFREG)
+#else
+			struct stat info;
+			if (stat(path.c_str(), &info) || !S_ISREG(info.st_mode))
+#endif
+				return false;
+			file.open(path, std::ios::binary | std::ios::ate);
+			auto end = file.tellg();
+			if (end < std::streamoff(127))
+				return false;
+			size = (uint64_t)end;
+			char magic[8];
+			if (!file.seekg(0).read(magic, 8) || std::string(magic, 8) != "PMTiles\x03")
+				return false;
+			// Archives are immutable until reopened. Invalidate cached directories
+			// on every reopen, even if a replacement has the same size.
+			std::random_device random;
+			etag = "\"" + std::to_string(random()) + "-" + std::to_string(random()) + "\"";
+			return true;
+		}
+
+		static bool number(const std::string &text, uint64_t &n)
+		{
+			n = 0;
+			if (text.empty())
+				return false;
+			for (char c : text)
+			{
+				if (c < '0' || c > '9' || n > (UINT64_MAX - (c - '0')) / 10)
+					return false;
+				n = n * 10 + (c - '0');
+			}
+			return true;
+		}
+
+		bool range(const std::string &value, uint64_t &first, uint64_t &last) const
+		{
+			std::string unit = value.substr(0, 6);
+			Util::Convert::toUpper(unit);
+			auto dash = value.find('-', 6);
+			if (unit != "BYTES=" || dash == std::string::npos)
+				return false;
+			if (dash == 6)
+			{
+				uint64_t suffix;
+				if (!number(value.substr(7), suffix) || !suffix)
+					return false;
+				first = size - std::min(size, suffix);
+				return true;
+			}
+			if (!number(value.substr(6, dash - 6), first) || first >= size)
+				return false;
+			if (dash + 1 < value.size() && !number(value.substr(dash + 1), last))
+				return false;
+			last = std::min(last, size - 1);
+			return first <= last;
+		}
+
+		bool serve(const Request &request, Response &response)
+		{
+			uint64_t first = 0, last = size - 1;
+			response.type = "application/vnd.pmtiles";
+			response.header = "Accept-Ranges: bytes\r\nETag: " + etag;
+			if (!request.range.empty() && (request.if_range.empty() || request.if_range == etag))
+			{
+				response.header += "\r\nContent-Range: bytes ";
+				if (!range(request.range, first, last))
+				{
+					response.status = 416;
+					response.header += "*/" + std::to_string(size);
+					return true;
+				}
+				response.status = 206;
+				response.header += std::to_string(first) + "-" + std::to_string(last) + "/" + std::to_string(size);
+			}
+			response.content_length = last - first + 1;
+			auto archive = shared_from_this();
+			response.read_chunk = [archive, first](char *data, int n) mutable {
+				std::lock_guard<std::mutex> lock(archive->mutex);
+				archive->file.clear();
+				if (!archive->file.seekg(first).read(data, n))
+					return false;
+				first += n;
+				return true;
+			};
+			return true;
+		}
+	};
+
+
 	namespace
 	{
 
@@ -90,6 +197,14 @@ namespace Services
 			plugins.addDir(d);
 		if (!options.about.empty())
 			plugins.setAbout(options.about);
+		for (size_t i = 0; i < options.pmtiles.size(); ++i)
+		{
+			auto archive = std::make_shared<Archive>();
+			if (archive->open(options.pmtiles[i]))
+				archives["/pmtiles/" + std::to_string(i) + ".pmtiles"] = archive;
+			else
+				Error() << "Failed to open PMTiles v3 archive: " << options.pmtiles[i];
+		}
 		openTiles(options.mbtiles, false, true);
 		openTiles(options.mboverlay, true, true);
 		openTiles(options.fstiles, false, false);
@@ -186,6 +301,9 @@ namespace Services
 		if (!spec.api_v0 && (p == "/ships.json" || p == "/stat.json" || p == "/api/ships.json" || p == "/api/ships_full.json"))
 			return false;
 
+		auto archive = archives.find(p);
+		if (archive != archives.end())
+			return archive->second->serve(request, response);
 		if (request.path == "/custom/plugins.js")
 		{
 			response.type = "application/javascript";

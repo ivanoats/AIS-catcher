@@ -314,6 +314,7 @@ static void pathValues(const JSON::Value &v, PathValues &out)
 			case AIS::KEY_SETTING_STYLE:
 			case AIS::KEY_SETTING_PLUGIN:
 			case AIS::KEY_SETTING_PLUGIN_DIR:
+			case AIS::KEY_SETTING_PMTILES:
 			case AIS::KEY_SETTING_MBTILES:
 			case AIS::KEY_SETTING_FSTILES:
 			case AIS::KEY_SETTING_MBOVERLAY:
@@ -473,6 +474,11 @@ bool ControlCore::allowedPaths(const JSON::JSON &saved, std::string &error)
 		if (known.count(v))
 			continue;
 		const std::string quoted = "\"" + AIS::settingName(v.first == AIS::KEY_SETTING_ENGINES ? AIS::KEY_SETTING_FILE : v.first) + "\": \"" + v.second + "\"";
+		if (v.first == AIS::KEY_SETTING_PMTILES && !hasExtension(v.second, ".pmtiles"))
+		{
+			error = quoted + " is not a .pmtiles file.";
+			return false;
+		}
 		if (v.first == AIS::KEY_SETTING_STYLE && !hasExtension(v.second, ".css") && !hasExtension(v.second, ".pss"))
 		{
 			error = quoted + " is not a .css or .pss file.";
